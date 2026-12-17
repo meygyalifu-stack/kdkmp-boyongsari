@@ -1,0 +1,221 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scan KTP - KDKMP Boyongsari</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      background: #f3f6f4;
+      color: #26352c;
+    }
+    .container {
+      max-width: 480px;
+      margin: auto;
+      background: white;
+      padding: 22px;
+      border-radius: 16px;
+      box-shadow: 0 4px 18px #00000012;
+    }
+    h2 { text-align: center; margin-top: 0; }
+    p { text-align: center; color: #65736a; }
+    video, canvas, img {
+      width: 100%;
+      border-radius: 12px;
+      background: #17221b;
+      margin-top: 12px;
+    }
+    button, .upload {
+      display: block;
+      width: 100%;
+      padding: 14px;
+      margin-top: 12px;
+      border: 0;
+      border-radius: 9px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      text-align: center;
+    }
+    button {
+      background: #236b43;
+      color: white;
+    }
+    button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+    .secondary { background: #e8efe9; color: #236b43; }
+    .upload {
+      background: #e8efe9;
+      color: #236b43;
+    }
+    input[type=file] { display: none; }
+    #status {
+      margin-top: 15px;
+      padding: 12px;
+      border-radius: 8px;
+      background: #f1f4f2;
+      font-size: 14px;
+      text-align: center;
+    }
+    #preview { display: none; }
+    .note { font-size: 12px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h2>SCAN KTP</h2>
+    <p>KDKMP BOYONGSARI</p>
+
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas" style="display:none"></canvas>
+    <img id="preview" alt="Foto KTP">
+
+    <button id="startBtn" onclick="mulaiKamera()">BUKA KAMERA</button>
+    <button id="captureBtn" onclick="ambilFoto()" disabled>AMBIL FOTO KTP</button>
+
+    <label class="upload" for="fileInput">PILIH FOTO DARI GALERI</label>
+    <input id="fileInput" type="file" accept="image/*" capture="environment">
+
+    <button id="sendBtn" onclick="kirimFoto()" disabled>KIRIM FOTO KE APLIKASI</button>
+    <button class="secondary" onclick="ulangFoto()">ULANGI FOTO</button>
+
+    <div id="status">Silakan buka kamera atau pilih foto KTP dari galeri.</div>
+    <p class="note">Pastikan seluruh bagian KTP terlihat jelas, tidak terpotong, dan tulisan dapat dibaca.</p>
+  </main>
+
+<script>
+  let stream = null;
+  let fotoData = null;
+
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const preview = document.getElementById('preview');
+  const statusBox = document.getElementById('status');
+
+  function status(teks) {
+    statusBox.textContent = teks;
+  }
+
+  async function mulaiKamera() {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Browser tidak mendukung akses kamera.');
+      }
+
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false
+      });
+
+      video.srcObject = stream;
+      video.style.display = 'block';
+      preview.style.display = 'none';
+      document.getElementById('captureBtn').disabled = false;
+      status('Kamera aktif. Posisikan KTP dengan jelas.');
+    } catch (e) {
+      status('Kamera tidak dapat dibuka: ' + e.message +
+        '. Silakan gunakan pilihan foto dari galeri.');
+    }
+  }
+
+  function ambilFoto() {
+    if (!video.videoWidth) {
+      status('Kamera belum siap.');
+      return;
+    }
+
+    const maxWidth = 1800;
+    const scale = Math.min(1, maxWidth / video.videoWidth);
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    simpanPreview(canvas.toDataURL('image/jpeg', 0.85));
+  }
+
+  document.getElementById('fileInput').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      status('File harus berupa gambar.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function() {
+      const img = new Image();
+      img.onload = function() {
+        const maxWidth = 1800;
+        const scale = Math.min(1, maxWidth / img.width);
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        simpanPreview(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  function simpanPreview(data) {
+    fotoData = data;
+    preview.src = data;
+    preview.style.display = 'block';
+    video.style.display = 'none';
+    document.getElementById('sendBtn').disabled = false;
+    status('Foto siap dikirim. Periksa kembali keterbacaannya.');
+  }
+
+  function ulangFoto() {
+    fotoData = null;
+    preview.style.display = 'none';
+    document.getElementById('sendBtn').disabled = true;
+    document.getElementById('fileInput').value = '';
+    if (stream) video.style.display = 'block';
+    status('Silakan ambil foto ulang atau pilih dari galeri.');
+  }
+
+  function kirimFoto() {
+    if (!fotoData) {
+      status('Belum ada foto KTP.');
+      return;
+    }
+
+    if (!window.opener || window.opener.closed) {
+      status('Aplikasi KDKMP tidak ditemukan. Buka halaman ini melalui tombol Scan KTP di aplikasi KDKMP.');
+      return;
+    }
+
+    try {
+      window.opener.postMessage({
+        type: 'KDKMP_KTP_PHOTO',
+        dataUrl: fotoData
+      }, 'https://script.google.com');
+
+      status('Foto dikirim. Silakan kembali ke aplikasi KDKMP.');
+      document.getElementById('sendBtn').disabled = true;
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+    } catch (e) {
+      status('Gagal mengirim foto: ' + e.message);
+    }
+  }
+
+  window.addEventListener('beforeunload', function() {
+    if (stream) stream.getTracks().forEach(track => track.stop());
+  });
+</script>
+</body>
+</html>
